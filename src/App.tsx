@@ -35,6 +35,9 @@ export default function App() {
   const [userEmail, setUserEmail] = useState(() =>
     readStorage(STORAGE_KEYS.authEmail, "") || readSession(STORAGE_KEYS.authEmail, "")
   );
+  const [userName, setUserName] = useState(() =>
+    readStorage(STORAGE_KEYS.authName, "") || readSession(STORAGE_KEYS.authName, "")
+  );
   const [role, setRole] = useState<UserRole | null>(() => {
     const storedRole =
       readStorage<UserRole | null>(STORAGE_KEYS.authRole, null) ||
@@ -43,9 +46,9 @@ export default function App() {
   });
   const [authMode, setAuthMode] = useState<AuthMode>(() => {
     const storedMode =
-      readStorage<AuthMode | null>(STORAGE_KEYS.authMode, null) ||
-      readSession<AuthMode | null>(STORAGE_KEYS.authMode, null);
-    return storedMode === "demo" ? "demo" : "email";
+      readStorage<AuthMode | string | null>(STORAGE_KEYS.authMode, null) ||
+      readSession<AuthMode | string | null>(STORAGE_KEYS.authMode, null);
+    return storedMode === "google" ? "google" : "email";
   });
   const [auth, setAuth] = useState(() =>
     Boolean(readStorage(STORAGE_KEYS.authEmail, "") || readSession(STORAGE_KEYS.authEmail, ""))
@@ -109,48 +112,50 @@ export default function App() {
     email: string,
     nextRole: UserRole,
     remember: boolean,
-    mode: AuthMode = "email"
+    mode: AuthMode = "email",
+    displayName?: string
   ) => {
     localStorage.removeItem(STORAGE_KEYS.authEmail);
+    localStorage.removeItem(STORAGE_KEYS.authName);
     localStorage.removeItem(STORAGE_KEYS.authRole);
     localStorage.removeItem(STORAGE_KEYS.authMode);
     sessionStorage.removeItem(STORAGE_KEYS.authEmail);
+    sessionStorage.removeItem(STORAGE_KEYS.authName);
     sessionStorage.removeItem(STORAGE_KEYS.authRole);
     sessionStorage.removeItem(STORAGE_KEYS.authMode);
 
-    const writer = remember ? writeStorage : writeSession;
+    const persistToLocal = mode === "google" ? true : remember;
+    const writer = persistToLocal ? writeStorage : writeSession;
+    const resolvedName = displayName?.trim() || "";
+
     writer(STORAGE_KEYS.authEmail, email);
+    if (resolvedName) {
+      writer(STORAGE_KEYS.authName, resolvedName);
+    }
     writer(STORAGE_KEYS.authRole, nextRole);
     writer(STORAGE_KEYS.authMode, mode);
-    writeStorage(STORAGE_KEYS.rememberSession, remember);
+    writeStorage(STORAGE_KEYS.rememberSession, persistToLocal);
 
     setUserEmail(email);
+    setUserName(resolvedName);
     setRole(nextRole);
     setAuthMode(mode);
     setAuth(true);
-  };
-
-  const switchDemoRole = (nextRole: UserRole) => {
-    if (authMode !== "demo") return;
-    const demoEmail =
-      nextRole === "manager" ? "k.alaoui@usmba.ac.ma" : "s.elidrissi@usmba.ac.ma";
-    setRole(nextRole);
-    setUserEmail(demoEmail);
-    const writer = readStorage(STORAGE_KEYS.rememberSession, false) ? writeStorage : writeSession;
-    writer(STORAGE_KEYS.authRole, nextRole);
-    writer(STORAGE_KEYS.authEmail, demoEmail);
   };
 
   const handleLogout = () => {
     setAuth(false);
     setRole(null);
     setUserEmail("");
+    setUserName("");
     setAuthMode("email");
     localStorage.removeItem(STORAGE_KEYS.authEmail);
+    localStorage.removeItem(STORAGE_KEYS.authName);
     localStorage.removeItem(STORAGE_KEYS.authRole);
     localStorage.removeItem(STORAGE_KEYS.authMode);
     localStorage.removeItem(STORAGE_KEYS.rememberSession);
     sessionStorage.removeItem(STORAGE_KEYS.authEmail);
+    sessionStorage.removeItem(STORAGE_KEYS.authName);
     sessionStorage.removeItem(STORAGE_KEYS.authRole);
     sessionStorage.removeItem(STORAGE_KEYS.authMode);
   };
@@ -203,68 +208,46 @@ export default function App() {
 
           {auth ? (
             <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-              {/* CONDITION: Switcher ONLY available in DEMO MODE */}
-              {authMode === "demo" ? (
-                <div className="flex items-center rounded-2xl bg-black/60 p-1 border border-amber-400/40 shadow-inner">
-                  <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 px-2">
-                    <Sparkles size={12} /> Mode Démo :
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => switchDemoRole("consultant")}
-                    aria-pressed={!isManager}
-                    title="Mode Démo : Basculer vers l'Espace Client (Salma El Idrissi)"
-                    className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                      !isManager
-                        ? "bg-emerald-500 text-black shadow-[0_0_20px_-3px_rgba(52,211,153,.7)]"
-                        : "text-white/60 hover:text-white hover:bg-white/5"
-                    }`}
-                  >
-                    <BookOpen size={13} strokeWidth={2.2} />
-                    <span>Espace Client</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchDemoRole("manager")}
-                    aria-pressed={isManager}
-                    title="Mode Démo : Basculer vers l'Espace Gérant (Pr. Karim Alaoui)"
-                    className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                      isManager
-                        ? "bg-indigo-500 text-white shadow-[0_0_20px_-3px_rgba(139,92,246,.7)]"
-                        : "text-white/60 hover:text-white hover:bg-white/5"
-                    }`}
-                  >
-                    <ShieldCheck size={13} strokeWidth={2.2} />
-                    <span>Espace Gérant</span>
-                  </button>
+              {/* Session fixe sans aucune bascule de rôle */}
+              <div
+                className={`flex items-center gap-2 rounded-2xl px-3.5 py-1.5 border text-xs ${
+                  isManager
+                    ? "border-indigo-400/30 bg-indigo-500/10 text-indigo-200"
+                    : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                }`}
+                title="Session verrouillée à votre rôle universitaire"
+              >
+                {isManager ? (
+                  <ShieldCheck size={14} className="text-indigo-300 shrink-0" />
+                ) : (
+                  <BookOpen size={14} className="text-emerald-300 shrink-0" />
+                )}
+                <span className="font-semibold">
+                  {isManager ? "Espace Gestionnaire" : "Espace Client"}
+                </span>
+                <span className="text-white/30">·</span>
+                <div className="flex items-center gap-1.5 max-w-[220px] sm:max-w-none truncate">
+                  {authMode === "google" && (
+                    <span
+                      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#4285F4]"
+                      title="Connecté via Google SSO"
+                    >
+                      G
+                    </span>
+                  )}
+                  {userName ? (
+                    <span className="truncate text-white/85 font-medium">
+                      {userName}{" "}
+                      <span className="font-mono text-[11px] text-white/60">({userEmail})</span>
+                    </span>
+                  ) : (
+                    <span className="font-mono text-[11px] text-white/75 truncate">{userEmail}</span>
+                  )}
                 </div>
-              ) : (
-                /* CONNEXION EMAIL ACADÉMIQUE : Panneau unique et fixe, aucun basculement autorisé */
-                <div
-                  className={`flex items-center gap-2 rounded-2xl px-3.5 py-1.5 border text-xs ${
-                    isManager
-                      ? "border-indigo-400/30 bg-indigo-500/10 text-indigo-200"
-                      : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
-                  }`}
-                  title="Session verrouillée à votre rôle universitaire"
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      isManager ? "bg-indigo-400" : "bg-emerald-400"
-                    }`}
-                  />
-                  <span className="font-semibold">
-                    {isManager ? "Espace Gestionnaire" : "Espace Client"}
-                  </span>
-                  <span className="text-white/30">·</span>
-                  <span className="font-mono text-[11px] text-white/70 max-w-[170px] truncate sm:max-w-none">
-                    {userEmail}
-                  </span>
-                  <span className="hidden sm:inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50 border border-white/10">
-                    <Lock size={10} /> Fixe
-                  </span>
-                </div>
-              )}
+                <span className="hidden md:inline-flex items-center gap-1 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50 border border-white/10">
+                  <Lock size={10} /> Fixe
+                </span>
+              </div>
 
               {/* Theme toggle */}
               <button

@@ -1,5 +1,6 @@
 export const STORAGE_KEYS = {
   authEmail: "athenaeum.authEmail",
+  authName: "athenaeum.authName",
   authRole: "athenaeum.authRole",
   authMode: "athenaeum.authMode",
   rememberSession: "athenaeum.rememberSession",
@@ -11,7 +12,7 @@ export const STORAGE_KEYS = {
 } as const;
 
 export type UserRole = "manager" | "consultant";
-export type AuthMode = "email" | "demo";
+export type AuthMode = "email" | "google";
 
 export function readStorage<T>(key: string, fallback: T): T {
   return readFrom(localStorage, key, fallback);
